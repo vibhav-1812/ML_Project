@@ -1,5 +1,4 @@
-# Single source of truth for the experiment. Tier 1 = the minimum viable study.
-# Change values here, not inside code, so both of us run identical settings.
+# Every setting for the experiment. Change values here, not in code, so both of us run the same thing.
 seed: 0
 cache_dir: results/raw/cache   # gitignored
 
@@ -35,11 +34,8 @@ corruptions:                 # FROZEN list: 12 conditions. Severity = % of the f
     severities: [100]
   - name: fisheye            # barrel distortion, k = 4
     severities: [100]
-# Mild levels (25, 50) exist in src/corruptions.py but are deliberately NOT run: the 12 conditions
-# above are frozen and identical for every model, so models stay directly comparable.
-# Screened and dropped, no longer in the code: patch, hfgrid, vignette, shuffle, contrast, fog. See
-# results/pilot_screening.md and docs/dropped_corruptions.py. Do not add or remove conditions after
-# looking at test-split results.
+# Mild levels (25, 50) exist in the code but are not run. The 12 conditions above are frozen and identical for every model.
+# Do not add or remove conditions after seeing test results. Dropped families: see docs/dropped_corruptions.py.
 
 models:                      # Every model runs the same frozen 12 conditions above.
   - name: gpt-4o
@@ -47,39 +43,29 @@ models:                      # Every model runs the same frozen 12 conditions ab
     image_detail: high       # fixed; blur effects would be hidden by 'low' downsampling
     jpeg_quality: 95         # same encoder for clean and corrupted images
 
-  # Classical baseline. No API key and no letters to read: CLIP scores image-text similarity
-  # and a softmax over the five offered rooms gives probabilities directly. Expected to be
-  # far less confident than the VLMs, which should loosen the cut-off and finally produce
-  # shortlists holding more than one option.
+  # Classical baseline. No API key and no letters: CLIP scores image-text similarity and softmaxes over the five rooms.
+  # Less confident than the VLMs, which loosens the cut-off and lets shortlists hold more than one option.
   - name: clip-vit-base-patch32
     provider: clip
     hf_id: openai/clip-vit-base-patch32
     prompt_template: "a photo of a {}"
     jpeg_quality: 95         # same encoder as the API models, so the codec is never a confound
 
-  # Larger CLIP. Same architecture family, same scoring and same prompts as ViT-B/32, so accuracy is
-  # close to the only thing that differs. If its clean accuracy lands above the 90% target, the
-  # crossover rule predicts it abstains where ViT-B/32 widens.
+  # Larger CLIP. Same family, scoring and prompts as ViT-B/32, so accuracy is close to the only difference.
   - name: clip-vit-large-patch14
     provider: clip
     hf_id: openai/clip-vit-large-patch14
     prompt_template: "a photo of a {}"
     jpeg_quality: 95
 
-  # Gemini. Only the 2.x line returns logprobs; 3.x and later refuse the parameter outright and
-  # therefore cannot be scored by first-token letter probability at all.
+  # Gemini. Only the 2.x line returns logprobs; 3.x and later refuse the parameter and cannot be scored this way.
   - name: gemini-2.5-flash
     provider: gemini
     top_logprobs: 20
     jpeg_quality: 95
 
-  # Ministral 3. Every size shares one frozen 410M vision encoder, so the sizes differ mainly in
-  # language-model capacity: an accuracy ladder with the image pathway held constant. Run every
-  # size at the SAME precision, or the ladder is confounded by quantisation.
-  #
-  # Use the -BF16 repos, not the plain Instruct ones. The plain ones ship FP8 weights, which
-  # bitsandbytes cannot re-quantise, and which transformers dequantises to BF16 on load anyway,
-  # so they cost the same memory with none of the 4-bit saving.
+  # Ministral 3. All sizes share one frozen vision encoder, so run them at the same precision or the ladder is confounded.
+  # Use the -BF16 repos: the plain Instruct ones ship FP8, which bitsandbytes cannot re-quantise.
   - name: ministral-3-3b
     provider: local
     hf_id: mistralai/Ministral-3-3B-Instruct-2512-BF16
@@ -90,6 +76,37 @@ models:                      # Every model runs the same frozen 12 conditions ab
   - name: ministral-3-8b
     provider: local
     hf_id: mistralai/Ministral-3-8B-Instruct-2512-BF16
+    load_in_4bit: true
+    dtype: bfloat16
+    jpeg_quality: 95
+
+  # Qwen3-VL. The 8B is about 5.5 GB at 4-bit; drop to the 4B if it will not fit.
+  - name: qwen3-vl-8b
+    provider: local
+    hf_id: Qwen/Qwen3-VL-8B-Instruct
+    load_in_4bit: true
+    dtype: bfloat16
+    jpeg_quality: 95
+
+  # Gemma 4. E4B is about 5 GB at 4-bit. The 12B and larger will not fit 8 GB.
+  - name: gemma-4-e4b
+    provider: local
+    hf_id: google/gemma-4-E4B-it
+    load_in_4bit: true
+    dtype: bfloat16
+    jpeg_quality: 95
+
+  # 4B-class variants that fit 6.4 GB of free VRAM at 4-bit, where the 8B models do not.
+  - name: qwen3-vl-4b
+    provider: local
+    hf_id: Qwen/Qwen3-VL-4B-Instruct
+    load_in_4bit: true
+    dtype: bfloat16
+    jpeg_quality: 95
+
+  - name: gemma-4-e2b
+    provider: local
+    hf_id: google/gemma-4-E2B-it
     load_in_4bit: true
     dtype: bfloat16
     jpeg_quality: 95
